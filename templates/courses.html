@@ -1,0 +1,1105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Courses - A. P. Shah Institute of Technology</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='courses.css') }}">
+    <style>
+        /* Compact Excel-like table styling for all tables */
+        .attendance-matrix table,
+        #attendanceResults table,
+        #pdfAnalysisResults table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 0.5rem;
+            font-size: 12px;
+            table-layout: auto;
+        }
+        
+        .attendance-matrix th, .attendance-matrix td,
+        #attendanceResults th, #attendanceResults td,
+        #pdfAnalysisResults th, #pdfAnalysisResults td {
+            border: 1px solid #ddd;
+            padding: 4px 6px;
+            text-align: center;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 80px;
+        }
+        
+        /* Header styling */
+        .attendance-matrix th,
+        #attendanceResults th,
+        #pdfAnalysisResults th {
+            background-color: #f2f2f2;
+            font-weight: 600;
+            font-size: 11px;
+            padding: 6px 4px;
+        }
+        
+        /* Specific column widths for compact display */
+        .attendance-matrix th:nth-child(1), .attendance-matrix td:nth-child(1),
+        #attendanceResults th:nth-child(1), #attendanceResults td:nth-child(1),
+        #pdfAnalysisResults th:nth-child(1), #pdfAnalysisResults td:nth-child(1) {
+            max-width: 60px; /* Roll No */
+        }
+        
+        .attendance-matrix th:nth-child(2), .attendance-matrix td:nth-child(2),
+        #attendanceResults th:nth-child(2), #attendanceResults td:nth-child(2),
+        #pdfAnalysisResults th:nth-child(2), #pdfAnalysisResults td:nth-child(2) {
+            max-width: 80px; /* Student ID */
+        }
+        
+        .attendance-matrix th:nth-child(3), .attendance-matrix td:nth-child(3),
+        #attendanceResults th:nth-child(3), #attendanceResults td:nth-child(3),
+        #pdfAnalysisResults th:nth-child(3), #pdfAnalysisResults td:nth-child(3) {
+            max-width: 120px; /* Name */
+            text-align: left;
+            padding-left: 8px;
+        }
+        
+        /* Date columns - very compact for P/A */
+        .attendance-matrix th:nth-child(n+4):nth-last-child(n+6),
+        .attendance-matrix td:nth-child(n+4):nth-last-child(n+6) {
+            max-width: 35px;
+            min-width: 35px;
+            padding: 4px 2px;
+        }
+        
+        /* Status and calculation columns */
+        .attendance-matrix th:nth-last-child(-n+5), .attendance-matrix td:nth-last-child(-n+5),
+        #attendanceResults th:nth-last-child(-n+5), #attendanceResults td:nth-last-child(-n+5),
+        #pdfAnalysisResults th:nth-last-child(-n+5), #pdfAnalysisResults td:nth-last-child(-n+5) {
+            max-width: 70px;
+        }
+        
+        .present { color: #0a7; font-weight: 700; background: #e8f5e9; }
+        .absent { color: #d33; font-weight: 700; background: #ffebee; }
+        .defaulter { color: #d33; font-weight: 700; background: #ffe6e6; }
+        
+        #attendanceResults h2, #pdfAnalysisResults h2 {
+            margin-top: 1.5rem;
+            margin-bottom: 0.5rem;
+            font-size: 16px;
+        }
+        
+        /* Chart styling */
+        .chart-container {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            margin: 20px 0;
+            text-align: center;
+        }
+        
+        .charts-layout {
+            display: flex;
+            gap: 20px;
+            align-items: center;
+            justify-content: space-between;
+            margin: 20px 0;
+        }
+        
+        .bar-chart-wrapper {
+            flex: 1;
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        
+        .donut-chart-wrapper {
+            flex: 1;
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        
+        .chart-wrapper {
+            position: relative;
+            height: 300px;
+            margin: 20px 0;
+        }
+        
+        .chart-title {
+            font-size: 18px;
+            font-weight: 600;
+            color: #2c3e50;
+            margin-bottom: 15px;
+        }
+        
+        .download-section {
+            text-align: center;
+            margin: 20px 0;
+        }
+        
+        .download-btn {
+            background: #3498db;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            transition: background 0.3s ease;
+        }
+        
+        .download-btn:hover {
+            background: #2980b9;
+        }
+        
+        .summary-stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+            margin: 20px 0;
+        }
+        
+        .stat-card {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 6px;
+            text-align: center;
+        }
+        
+        .stat-number {
+            font-size: 24px;
+            font-weight: 700;
+            color: #2c3e50;
+        }
+        
+        .stat-label {
+            font-size: 12px;
+            color: #7f8c8d;
+            text-transform: uppercase;
+            margin-top: 5px;
+        }
+        
+        .stat-compliant .stat-number { color: #27ae60; }
+        .stat-defaulter .stat-number { color: #e74c3c; }
+    </style>
+</head>
+<body>
+
+    <header class="main-header">
+        <nav class="main-nav">
+            <div class="logo-container">
+                <i class="fa-solid fa-graduation-cap"></i>
+                <h1>A. P. Shah Institute of Technology</h1>
+            </div>
+            <button id="hamburger" class="hamburger" aria-label="Toggle menu">
+                <i class="fa-solid fa-bars"></i>
+            </button>
+            
+            <ul class="nav-links">
+                <li><a href="/" class="nav-link">Home</a></li>
+                <li><a href="#" class="nav-link">Dashboard</a></li>
+                <li><a href="/courses" class="nav-link active">Courses</a></li>
+                <li><a href="#" class="nav-link">Events</a></li>
+            </ul>
+            
+            <div class="header-actions">
+                <a href="#" class="icon-link"><i class="fa-solid fa-bell"></i></a>
+                <a href="#" class="icon-link"><i class="fa-solid fa-comment-dots"></i></a>
+                
+                <button id="theme-toggle" class="theme-toggle-btn" aria-label="Toggle theme">
+                    <i class="fa-solid fa-sun"></i>
+                    <i class="fa-solid fa-moon"></i>
+                </button>
+                
+                <a href="/login" class="login-btn" id="authButton">Login</a>
+            </div>
+        </nav>
+    </header>
+
+    <main class="content-area" id="coursesContent">
+        <div class="courses-header">
+            <h1>Available Courses</h1>
+            <p>Explore our comprehensive range of courses designed to empower your learning journey</p>
+        </div>
+
+        <div class="teacher-upload-section">
+            <div class="upload-card">
+                <div class="upload-header">
+                    <i class="fa-solid fa-chalkboard-user"></i>
+                    <h3>Teacher Course Upload</h3>
+                    <p>Add new course materials for students</p>
+                </div>
+                <form class="upload-form" id="teacherUploadForm">
+                    <div class="form-group">
+                        <label for="subjectName">
+                            <i class="fa-solid fa-book"></i>
+                            Subject Name
+                        </label>
+                        <select 
+                            id="subjectName" 
+                            name="subjectName" 
+                            required
+                        >
+                            <option value="">Select a subject</option>
+                            <option value="DWM">DWM</option>
+                            <option value="IP">IP</option>
+                            <option value="CN">CN</option>
+                            <option value="SE">SE</option>
+                            <option value="TCS">TCS</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="pdfUpload">
+                            <i class="fa-solid fa-file-pdf"></i>
+                            Upload PDF
+                        </label>
+                        <div class="file-upload-wrapper">
+                            <input 
+                                type="file" 
+                                id="pdfUpload" 
+                                name="pdfUpload" 
+                                accept=".pdf"
+                                required
+                            >
+                            <div class="file-upload-display">
+                                <i class="fa-solid fa-cloud-arrow-up"></i>
+                                <span class="file-name">Choose a PDF file</span>
+                            </div>
+                        </div>
+                    </div>
+                    <button type="submit" class="upload-btn">
+                        <i class="fa-solid fa-upload"></i>
+                        Upload Course Material
+                    </button>
+                </form>
+                <div id="pdfUploadResult" style="display:none; margin-top:1rem;"></div>
+                <div style="margin-top: 1rem;">
+                    <button id="uploadAnotherPdfBtn" class="upload-btn" style="display:none;">
+                        <i class="fa-solid fa-rotate-left"></i>
+                        Upload Another PDF
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Attendance Anomaly System -->
+        <div class="upload-card" style="margin-top: 2rem;">
+            <div class="upload-header">
+                <i class="fa-solid fa-table-list"></i>
+                <h3>Attendance Anomaly System</h3>
+                <p>Upload a scanned image of the attendance sheet to process.</p>
+            </div>
+
+            <form id="attendanceUploadForm" class="upload-form">
+                <div class="form-group">
+                    <label for="attendanceFile">
+                        <i class="fa-solid fa-image"></i>
+                        Upload Attendance Image
+                    </label>
+                    <div class="file-upload-wrapper">
+                        <input
+                            type="file"
+                            id="attendanceFile"
+                            name="file"
+                            accept="image/*,.pdf"
+                            required
+                        >
+                        <div class="file-upload-display">
+                            <i class="fa-solid fa-cloud-arrow-up"></i>
+                            <span class="file-name" id="attendanceFileName">Choose an image file</span>
+                        </div>
+                    </div>
+                </div>
+                <button type="submit" class="upload-btn">
+                    <i class="fa-solid fa-magnifying-glass-chart"></i>
+                    Process Attendance
+                </button>
+            </form>
+
+            <div id="attendanceSpinner" style="display:none; margin-top:1em;">
+                <i class="fa-solid fa-spinner fa-spin"></i> Processing, please wait...
+            </div>
+
+            <div id="attendanceResults" style="margin-top: 1rem;"></div>
+            <div style="margin-top: 1rem;">
+                <button id="processAnotherBtn" class="upload-btn" style="display:none;">
+                    <i class="fa-solid fa-rotate-left"></i>
+                    Process Another Image
+                </button>
+            </div>
+        </div>
+
+    </main>
+    
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+    <script>
+        let attendanceChart = null; // Global chart instance
+        let absenceBarChart = null; // Global bar chart instance
+        let currentData = null; // Store current data for PDF generation
+        
+        // Check for user authentication (optional demo mode)
+        const user = JSON.parse(localStorage.getItem('user') || 'null');
+        const authButton = document.getElementById('authButton');
+        
+        if (user) {
+            authButton.textContent = 'Logout';
+            authButton.href = '#';
+            authButton.onclick = function(e) {
+                e.preventDefault();
+                localStorage.removeItem('user');
+                window.location.reload();
+            };
+        } else {
+            authButton.style.display = 'inline-block';
+            authButton.textContent = 'Login';
+            authButton.href = '/login';
+        }
+
+        const pdfUpload = document.getElementById('pdfUpload');
+        const fileNameDisplay = document.querySelector('.file-name');
+        const uploadForm = document.getElementById('teacherUploadForm');
+        const pdfUploadResult = document.getElementById('pdfUploadResult');
+        const uploadAnotherPdfBtn = document.getElementById('uploadAnotherPdfBtn');
+
+        pdfUpload.addEventListener('change', (e) => {
+            const fileName = e.target.files[0]?.name;
+            if (fileName) {
+                fileNameDisplay.textContent = fileName;
+                fileNameDisplay.style.color = 'var(--accent-color)';
+            } else {
+                fileNameDisplay.textContent = 'Choose a PDF file';
+                fileNameDisplay.style.color = 'var(--text-secondary)';
+            }
+        });
+
+        uploadForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const subjectName = document.getElementById('subjectName').value;
+            const pdfFile = pdfUpload.files[0];
+            
+            if (subjectName && pdfFile) {
+                const uploadBtn = uploadForm.querySelector('.upload-btn');
+                const originalContent = uploadBtn.innerHTML;
+                
+                uploadBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Uploading...';
+                uploadBtn.disabled = true;
+                
+                try {
+                    const formData = new FormData();
+                    formData.append('subjectName', subjectName);
+                    formData.append('pdfUpload', pdfFile);
+                    
+                    const response = await fetch('/api/upload', {
+                        method: 'POST',
+                        body: formData
+                    });
+                    
+                    const data = await response.json();
+
+                    if (!data.success) {
+                        alert(data.error || data.message || 'Upload/analysis failed');
+                        return;
+                    }
+
+                    // Render attendance analysis tables for the uploaded PDF
+                    const analysis = data.data || data;
+
+                    // Create a container to render analysis result within the PDF card
+                    const tempContainer = document.createElement('div');
+                    tempContainer.id = 'pdfAnalysisResults';
+                    pdfUploadResult.innerHTML = '';
+                    pdfUploadResult.appendChild(tempContainer);
+                    pdfUploadResult.style.display = 'block';
+
+                    // Render analysis into the PDF result area (without using the image section)
+                    renderAttendanceTablesInto(tempContainer, analysis);
+
+                    // Hide the upload form and show reset button
+                    uploadForm.style.display = 'none';
+                    uploadAnotherPdfBtn.style.display = 'inline-block';
+                } catch (error) {
+                    alert('Network error. Please try again.');
+                } finally {
+                    uploadBtn.innerHTML = originalContent;
+                    uploadBtn.disabled = false;
+                }
+            }
+        });
+
+        // Reset PDF upload UI to allow another upload
+        uploadAnotherPdfBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            pdfUploadResult.style.display = 'none';
+            pdfUploadResult.textContent = '';
+            uploadAnotherPdfBtn.style.display = 'none';
+            uploadForm.reset();
+            fileNameDisplay.textContent = 'Choose a PDF file';
+            fileNameDisplay.style.color = 'var(--text-secondary)';
+            uploadForm.style.display = '';
+        });
+
+        // ===== Attendance Anomaly System JS =====
+        const attendanceForm = document.getElementById('attendanceUploadForm');
+        const attendanceFile = document.getElementById('attendanceFile');
+        const attendanceFileName = document.getElementById('attendanceFileName');
+        const attendanceSpinner = document.getElementById('attendanceSpinner');
+        const attendanceResults = document.getElementById('attendanceResults');
+        const processAnotherBtn = document.getElementById('processAnotherBtn');
+
+        attendanceFile.addEventListener('change', (e) => {
+            const fn = e.target.files[0]?.name;
+            if (fn) {
+                attendanceFileName.textContent = fn;
+                attendanceFileName.style.color = 'var(--accent-color)';
+            } else {
+                attendanceFileName.textContent = 'Choose an image file';
+                attendanceFileName.style.color = 'var(--text-secondary)';
+            }
+        });
+
+        attendanceForm.addEventListener('submit', async (event) => {
+            event.preventDefault();
+
+            if (!attendanceFile.files[0]) return;
+
+            const formData = new FormData();
+            formData.append('file', attendanceFile.files[0]);
+
+            attendanceResults.innerHTML = '';
+            attendanceSpinner.style.display = 'block';
+
+            try {
+                const response = await fetch('/upload', {
+                    method: 'POST',
+                    body: formData,
+                });
+
+                attendanceSpinner.style.display = 'none';
+
+                if (!response.ok) {
+                    const txt = await response.text();
+                    throw new Error(`Request failed: ${response.status} ${txt}`);
+                }
+
+                const payload = await response.json();
+
+                if (payload && payload.success === false && payload.error) {
+                    attendanceResults.innerHTML = `<p style="color:red;">Error: ${payload.error}</p>`;
+                    return;
+                }
+
+                // Normalize data depending on our Flask response shape
+                const data = payload.data || payload;
+                renderAttendanceTables(data);
+
+                // Hide the upload form and show only the analysis with a reset button
+                attendanceForm.style.display = 'none';
+                processAnotherBtn.style.display = 'inline-block';
+            } catch (error) {
+                attendanceSpinner.style.display = 'none';
+                attendanceResults.innerHTML = `<p style="color:red;">An error occurred: ${error.message}</p>`;
+            }
+        });
+
+        // Allow user to process another image: reset UI
+        processAnotherBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            attendanceResults.innerHTML = '';
+            attendanceFile.value = '';
+            attendanceFileName.textContent = 'Choose an image file';
+            attendanceFileName.style.color = 'var(--text-secondary)';
+            attendanceForm.style.display = '';
+            processAnotherBtn.style.display = 'none';
+        });
+
+        function createSummaryAndChart(container, data) {
+            // Store data for PDF generation
+            currentData = data;
+            
+            // Extract or calculate summary data
+            const summary = data.summary || calculateSummary(data);
+            const chartData = data.chart_data || generateChartData(summary);
+            const absenceData = generateAbsenceData(data);
+
+            // Create summary statistics
+            const summarySection = document.createElement('div');
+            summarySection.classList.add('summary-stats');
+            summarySection.innerHTML = `
+                <div class="stat-card">
+                    <div class="stat-number">${summary.total_students}</div>
+                    <div class="stat-label">Total Students</div>
+                </div>
+                <div class="stat-card stat-compliant">
+                    <div class="stat-number">${summary.compliant_students}</div>
+                    <div class="stat-label">Compliant Students</div>
+                </div>
+                <div class="stat-card stat-defaulter">
+                    <div class="stat-number">${summary.defaulter_students}</div>
+                    <div class="stat-label">Defaulter Students</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number">${summary.defaulter_percentage.toFixed(1)}%</div>
+                    <div class="stat-label">Defaulter Rate</div>
+                </div>
+            `;
+            container.appendChild(summarySection);
+
+            // Create download button
+            const downloadSection = document.createElement('div');
+            downloadSection.classList.add('download-section');
+            downloadSection.innerHTML = `
+                <button class="download-btn" onclick="downloadPDF()">
+                    <i class="fa-solid fa-download"></i>
+                    Download Report as PDF
+                </button>
+            `;
+            container.appendChild(downloadSection);
+
+            // Create charts layout
+            const chartsLayout = document.createElement('div');
+            chartsLayout.classList.add('charts-layout');
+            chartsLayout.innerHTML = `
+                <div class="bar-chart-wrapper">
+                    <div class="chart-title">Daily Absence Trend</div>
+                    <div class="chart-wrapper">
+                        <canvas id="absenceBarChart-${Date.now()}"></canvas>
+                    </div>
+                </div>
+                <div class="donut-chart-wrapper">
+                    <div class="chart-title">Attendance Distribution</div>
+                    <div class="chart-wrapper">
+                        <canvas id="attendanceChart-${Date.now()}"></canvas>
+                    </div>
+                </div>
+            `;
+            container.appendChild(chartsLayout);
+
+            // Render charts
+            const barCanvas = chartsLayout.querySelector('canvas[id^="absenceBarChart"]');
+            const donutCanvas = chartsLayout.querySelector('canvas[id^="attendanceChart"]');
+            
+            renderBarChart(barCanvas, absenceData);
+            renderDonutChart(donutCanvas, chartData);
+        }
+
+        function generateAbsenceData(data) {
+            const dates = data.dates || [];
+            const fullReport = data.full_report || [];
+            
+            // Count absences for each date
+            const absenceCounts = dates.map(date => {
+                let absentCount = 0;
+                fullReport.forEach(student => {
+                    const attendance = student[date];
+                    if (attendance && (attendance.toLowerCase() === 'a' || attendance.toLowerCase() === 'absent')) {
+                        absentCount++;
+                    }
+                });
+                return absentCount;
+            });
+            
+            // Format dates for better display while preserving originals
+            const formattedLabels = dates.map(date => {
+                // Try multiple date parsing approaches for accuracy
+                try {
+                    // Handle YYYY-MM-DD format
+                    if (date.includes('-') && date.length === 10) {
+                        const d = new Date(date);
+                        if (!isNaN(d.getTime())) {
+                            return d.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit' });
+                        }
+                    }
+                    // Handle DD/MM or MM/DD format
+                    if (date.includes('/')) {
+                        const parts = date.split('/');
+                        if (parts.length >= 2) {
+                            return parts.slice(0, 2).join('/');
+                        }
+                    }
+                    // Handle other formats - return first part of date
+                    const parts = date.split(/[-/.]/);
+                    if (parts.length >= 2) {
+                        return parts.slice(0, 2).join('/');
+                    }
+                    return date; // Fallback to original
+                } catch {
+                    return date; // Fallback to original if parsing fails
+                }
+            });
+            
+            return {
+                labels: formattedLabels, // Formatted for display
+                originalDates: dates, // Keep exact dates from tables for accuracy
+                data: absenceCounts,
+                maxValue: Math.max(...absenceCounts, 10) // Ensure minimum scale
+            };
+        }
+
+        function renderBarChart(canvas, absenceData) {
+            // Destroy existing chart if any
+            if (absenceBarChart) {
+                absenceBarChart.destroy();
+            }
+
+            const ctx = canvas.getContext('2d');
+            absenceBarChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: absenceData.labels,
+                    datasets: [{
+                        label: 'Absent Students',
+                        data: absenceData.data,
+                        backgroundColor: '#e74c3c',
+                        borderColor: '#c0392b',
+                        borderWidth: 1,
+                        borderRadius: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            display: false
+                        },
+                        tooltip: {
+                            callbacks: {
+                                title: function(context) {
+                                    const index = context[0].dataIndex;
+                                    const originalDate = absenceData.originalDates[index] || context[0].label;
+                                    return `Date: ${originalDate}`;
+                                },
+                                label: function(context) {
+                                    return `Absent Students: ${context.parsed.y}`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            title: {
+                                display: true,
+                                text: 'Dates',
+                                font: { weight: 'bold' }
+                            },
+                            grid: {
+                                display: false
+                            }
+                        },
+                        y: {
+                            beginAtZero: true,
+                            max: absenceData.maxValue + 2,
+                            title: {
+                                display: true,
+                                text: 'Number of Students',
+                                font: { weight: 'bold' }
+                            },
+                            ticks: {
+                                stepSize: 1
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function calculateSummary(data) {
+            const fullReport = data.full_report || [];
+            const total = fullReport.length;
+            const defaulters = fullReport.filter(student => student.Status === 'Defaulter').length;
+            const compliant = total - defaulters;
+            
+            return {
+                total_students: total,
+                compliant_students: compliant,
+                defaulter_students: defaulters,
+                defaulter_percentage: total > 0 ? (defaulters / total * 100) : 0
+            };
+        }
+
+        function generateChartData(summary) {
+            return {
+                labels: ['Compliant Students', 'Defaulter Students'],
+                data: [summary.compliant_students, summary.defaulter_students],
+                colors: ['#27ae60', '#e74c3c'],
+                total: summary.total_students
+            };
+        }
+
+        function renderDonutChart(canvas, chartData) {
+            // Destroy existing chart if any
+            if (attendanceChart) {
+                attendanceChart.destroy();
+            }
+
+            const ctx = canvas.getContext('2d');
+            attendanceChart = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: chartData.labels,
+                    datasets: [{
+                        data: chartData.data,
+                        backgroundColor: chartData.colors,
+                        borderWidth: 3,
+                        borderColor: '#fff'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: {
+                                padding: 20,
+                                font: {
+                                    size: 12
+                                }
+                            }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    const label = context.label;
+                                    const value = context.parsed;
+                                    const total = chartData.total;
+                                    const percentage = total > 0 ? ((value / total) * 100).toFixed(1) : 0;
+                                    return `${label}: ${value} (${percentage}%)`;
+                                }
+                            }
+                        }
+                    },
+                    cutout: '60%'
+                }
+            });
+        }
+
+        function renderAttendanceTables(data) {
+            const container = attendanceResults;
+            container.innerHTML = '';
+
+            // 1) Add summary statistics and chart
+            createSummaryAndChart(container, data);
+
+            // 2) Exact attendance matrix (dates as ordered columns)
+            createMatrixTable(container, 'Attendance Matrix', data.dates || [], data.full_report || []);
+
+            // 3) Convenience tables
+            createFullReportTable(container, 'Full Report', data.dates || [], data.full_report || []);
+            createTable(container, ' Defaulter List', data.defaulters);
+            createTable(container, ' Anomaly Report', data.anomalies);
+        }
+
+        // Renders the attendance tables into a provided container element.
+        function renderAttendanceTablesInto(container, data) {
+            container.innerHTML = '';
+            createSummaryAndChart(container, data);
+            createMatrixTable(container, 'Attendance Matrix', data.dates || [], data.full_report || []);
+            createFullReportTable(container, 'Full Report', data.dates || [], data.full_report || []);
+            createTable(container, ' Defaulter List', data.defaulters);
+            createTable(container, ' Anomaly Report', data.anomalies);
+        }
+
+        function createTable(container, title, rows) {
+            const section = document.createElement('div');
+            const titleEl = document.createElement('h2');
+            titleEl.textContent = title;
+            section.appendChild(titleEl);
+
+            if (!rows || rows.length === 0) {
+                const p = document.createElement('p');
+                p.textContent = 'No data to display.';
+                section.appendChild(p);
+                container.appendChild(section);
+                return;
+            }
+
+            // Fix column order for defaulter and anomaly tables
+            let headers;
+            if (title.includes('Defaulter') || title.includes('Anomaly')) {
+                // Ensure Roll No, Student ID, Name come first
+                const leading = ['Roll No', 'Student ID', 'Name'];
+                const allHeaders = Object.keys(rows[0]);
+                const remaining = allHeaders.filter(h => !leading.includes(h));
+                headers = [...leading.filter(h => allHeaders.includes(h)), ...remaining];
+            } else {
+                headers = Object.keys(rows[0]);
+            }
+            
+            const table = document.createElement('table');
+            const thead = document.createElement('thead');
+            const trHead = document.createElement('tr');
+            headers.forEach(h => {
+                const th = document.createElement('th');
+                th.textContent = h;
+                trHead.appendChild(th);
+            });
+            thead.appendChild(trHead);
+            table.appendChild(thead);
+
+            const tbody = document.createElement('tbody');
+            rows.forEach(row => {
+                const tr = document.createElement('tr');
+                headers.forEach(h => {
+                    const td = document.createElement('td');
+                    const val = row[h];
+                    if (h === 'Status' && val === 'Defaulter') {
+                        td.classList.add('defaulter');
+                    }
+                    td.textContent = val;
+                    tr.appendChild(td);
+                });
+                tbody.appendChild(tr);
+            });
+            table.appendChild(tbody);
+            section.appendChild(table);
+            container.appendChild(section);
+        }
+
+        // Build the Full Report to match the screenshot order and formatting
+        function createFullReportTable(container, title, dates, rows) {
+            const section = document.createElement('div');
+            const titleEl = document.createElement('h2');
+            titleEl.textContent = title;
+            section.appendChild(titleEl);
+
+            if (!rows || rows.length === 0) {
+                const p = document.createElement('p');
+                p.textContent = 'No data to display.';
+                section.appendChild(p);
+                container.appendChild(section);
+                return;
+            }
+
+            // Header order as per screenshot
+            const leading = ['Roll No', 'Student ID', 'Name'];
+            const trailing = ['Total Lectures', 'Lectures Attended', 'Percentage', 'Status', 'Anomaly'];
+            const headers = [...leading, ...(dates || []), ...trailing];
+
+            const table = document.createElement('table');
+            const thead = document.createElement('thead');
+            const trHead = document.createElement('tr');
+            headers.forEach(h => {
+                const th = document.createElement('th');
+                th.textContent = h;
+                trHead.appendChild(th);
+            });
+            thead.appendChild(trHead);
+            table.appendChild(thead);
+
+            const tbody = document.createElement('tbody');
+            rows.forEach(row => {
+                const tr = document.createElement('tr');
+                headers.forEach(h => {
+                    const td = document.createElement('td');
+                    let val = row[h] !== undefined ? row[h] : '';
+                    // Percentage formatting to 2 decimals if numeric-like
+                    if (h === 'Percentage') {
+                        const num = Number(val);
+                        if (!isNaN(num)) val = num.toFixed(2);
+                    }
+                    // Highlight defaulter in red like screenshot
+                    if (h === 'Status' && String(row['Status']).trim() === 'Defaulter') {
+                        td.classList.add('defaulter');
+                    }
+                    td.textContent = val;
+                    tr.appendChild(td);
+                });
+                tbody.appendChild(tr);
+            });
+            table.appendChild(tbody);
+            section.appendChild(table);
+            container.appendChild(section);
+        }
+
+        function createMatrixTable(container, title, dates, rows) {
+            const section = document.createElement('div');
+            section.classList.add('attendance-matrix');
+            const titleEl = document.createElement('h2');
+            titleEl.textContent = title;
+            section.appendChild(titleEl);
+
+            if (!rows || rows.length === 0 || !dates || dates.length === 0) {
+                const p = document.createElement('p');
+                p.textContent = 'No data to display.';
+                section.appendChild(p);
+                container.appendChild(section);
+                return;
+            }
+
+            // Define fixed leading columns and then all dates in provided order
+            const leading = ['Roll No', 'Student ID', 'Name'];
+            const headers = [...leading, ...dates];
+
+            const table = document.createElement('table');
+            const thead = document.createElement('thead');
+            const trHead = document.createElement('tr');
+            headers.forEach(h => {
+                const th = document.createElement('th');
+                th.textContent = h;
+                trHead.appendChild(th);
+            });
+            thead.appendChild(trHead);
+            table.appendChild(thead);
+
+            const tbody = document.createElement('tbody');
+            rows.forEach(row => {
+                const tr = document.createElement('tr');
+                headers.forEach(h => {
+                    const td = document.createElement('td');
+                    let val = row[h] !== undefined ? row[h] : '';
+                    // Normalize attendance markers to P/A for exact sheet-like view
+                    if (dates.includes(h)) {
+                        const raw = String(val).trim().toLowerCase();
+                        if (raw === 'present' || raw === 'p' || raw === '✓' || raw === '✔') {
+                            val = 'P';
+                            td.classList.add('present');
+                        } else if (raw === 'absent' || raw === 'a' || raw === 'ab' || raw === '') {
+                            val = 'A';
+                            td.classList.add('absent');
+                        } else {
+                            // If already P or A, use as is
+                            if (raw === 'p') {
+                                val = 'P';
+                                td.classList.add('present');
+                            } else if (raw === 'a') {
+                                val = 'A';
+                                td.classList.add('absent');
+                            }
+                        }
+                    }
+                    // Highlight defaulters if status present
+                    if (h === 'Status' && row['Status'] === 'Defaulter') {
+                        td.classList.add('defaulter');
+                    }
+                    td.textContent = val;
+                    tr.appendChild(td);
+                });
+                tbody.appendChild(tr);
+            });
+            table.appendChild(tbody);
+            section.appendChild(table);
+            container.appendChild(section);
+        }
+
+        // PDF Download Function
+        async function downloadPDF() {
+            if (!currentData) {
+                alert('No data available for download');
+                return;
+            }
+
+            const { jsPDF } = window.jspdf;
+            const pdf = new jsPDF('p', 'mm', 'a4');
+            
+            // Title
+            pdf.setFontSize(20);
+            pdf.text('Attendance Anomaly Report', 20, 20);
+            
+            // Date
+            pdf.setFontSize(12);
+            const today = new Date().toLocaleDateString();
+            pdf.text(`Generated on: ${today}`, 20, 30);
+            
+            // Summary statistics
+            const summary = currentData.summary || calculateSummary(currentData);
+            pdf.setFontSize(14);
+            pdf.text('Summary Statistics:', 20, 45);
+            pdf.setFontSize(11);
+            pdf.text(`Total Students: ${summary.total_students}`, 25, 55);
+            pdf.text(`Compliant Students: ${summary.compliant_students}`, 25, 62);
+            pdf.text(`Defaulter Students: ${summary.defaulter_students}`, 25, 69);
+            pdf.text(`Defaulter Rate: ${summary.defaulter_percentage.toFixed(1)}%`, 25, 76);
+            
+            // Capture charts as images
+            let yPosition = 85;
+            
+            // Capture the charts container
+            const chartsContainer = document.querySelector('.charts-layout');
+            if (chartsContainer) {
+                try {
+                    const chartsCanvas = await html2canvas(chartsContainer, {
+                        scale: 1,
+                        useCORS: true,
+                        backgroundColor: '#ffffff'
+                    });
+                    
+                    const chartsImgData = chartsCanvas.toDataURL('image/png');
+                    const chartsWidth = 170;
+                    const chartsHeight = (chartsCanvas.height * chartsWidth) / chartsCanvas.width;
+                    
+                    pdf.addImage(chartsImgData, 'PNG', 20, yPosition, chartsWidth, chartsHeight);
+                    yPosition += chartsHeight + 10;
+                } catch (error) {
+                    console.error('Error capturing charts:', error);
+                }
+            }
+            
+            // Add tables
+            if (yPosition > 250) {
+                pdf.addPage();
+                yPosition = 20;
+            }
+            
+            // Defaulter List Table
+            if (currentData.defaulters && currentData.defaulters.length > 0) {
+                pdf.setFontSize(14);
+                pdf.text('Defaulter List:', 20, yPosition);
+                yPosition += 10;
+                
+                // Table headers
+                const headers = ['Roll No', 'Student ID', 'Name', 'Percentage', 'Status'];
+                const colWidths = [20, 25, 40, 25, 25];
+                let xPos = 20;
+                
+                pdf.setFontSize(10);
+                pdf.setFont(undefined, 'bold');
+                headers.forEach((header, i) => {
+                    pdf.text(header, xPos, yPosition);
+                    xPos += colWidths[i];
+                });
+                yPosition += 7;
+                
+                // Table rows
+                pdf.setFont(undefined, 'normal');
+                currentData.defaulters.slice(0, 15).forEach(row => { // Limit rows to fit on page
+                    xPos = 20;
+                    const values = [row['Roll No'], row['Student ID'], row['Name'], row['Percentage'], row['Status']];
+                    values.forEach((value, i) => {
+                        const text = String(value || '').substring(0, 15); // Truncate long text
+                        pdf.text(text, xPos, yPosition);
+                        xPos += colWidths[i];
+                    });
+                    yPosition += 6;
+                    
+                    if (yPosition > 280) {
+                        pdf.addPage();
+                        yPosition = 20;
+                    }
+                });
+            }
+            
+            // Save the PDF
+            pdf.save('attendance-report.pdf');
+        }
+
+    </script>
+</body>
+</html>
