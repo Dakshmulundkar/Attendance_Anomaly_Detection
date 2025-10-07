@@ -1,0 +1,40 @@
+# Flask Web Framework
+Flask==2.3.3
+Flask-CORS==4.0.0
+
+# Google AI/ML Libraries
+google-generativeai==0.3.2
+
+# Data Processing Libraries
+pandas==2.1.1
+numpy==1.24.3
+
+# Image Processing
+Pillow==10.0.1
+
+# Environment Management
+python-dotenv==1.0.0
+
+# Additional Flask Dependencies (automatically installed with Flask)
+Werkzeug==2.3.7
+Jinja2==3.1.2
+itsdangerous==2.1.2
+click==8.1.7
+blinker==1.6.3
+
+# Optional: Development and Testing (uncomment if needed)
+# pytest==7.4.2
+# pytest-flask==1.2.0
+# flask-testing==0.8.1
+
+# Optional: Production Server (uncomment if deploying)
+gunicorn==21.2.0
+waitress==2.1.2
+
+# Optional: Database Support (uncomment if using databases)
+# Flask-SQLAlchemy==3.0.5
+# SQLAlchemy==2.0.21
+
+# System Requirements
+# Python >= 3.8
+# Recommended: Python 3.9 or 3.10
